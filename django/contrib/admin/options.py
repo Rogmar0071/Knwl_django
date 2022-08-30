@@ -997,16 +997,18 @@ class ModelAdmin(BaseModelAdmin):
         return checkbox.render(helpers.ACTION_CHECKBOX_NAME, str(obj.pk))
 
     @staticmethod
-    def _get_action_description(func, name):
+    def _get_action_description(func, name, is_change_view):
         try:
-            return func.short_description
+            return func.short_description if is_change_view else func.plural_description
         except AttributeError:
             return capfirst(name.replace("_", " "))
 
-    def _get_base_actions(self):
+    def _get_base_actions(self, is_change_view=False):
         """Return the list of actions, prior to any request-based filtering."""
         actions = []
-        base_actions = (self.get_action(action) for action in self.actions or [])
+        base_actions = (
+            self.get_action(action, is_change_view) for action in self.actions or []
+        )
         # get_action might have returned None, so filter any of those out.
         base_actions = [action for action in base_actions if action]
         base_action_names = {name for _, name, _ in base_actions}
@@ -1015,7 +1017,9 @@ class ModelAdmin(BaseModelAdmin):
         for name, func in self.admin_site.actions:
             if name in base_action_names:
                 continue
-            description = self._get_action_description(func, name)
+            if is_change_view and not func.show_on_change_form:
+                continue
+            description = self._get_action_description(func, name, is_change_view)
             actions.append((func, name, description))
         # Add actions from this ModelAdmin.
         actions.extend(base_actions)
@@ -1037,7 +1041,7 @@ class ModelAdmin(BaseModelAdmin):
                 filtered_actions.append(action)
         return filtered_actions
 
-    def get_actions(self, request):
+    def get_actions(self, request, is_change_view=False):
         """
         Return a dictionary mapping the names of all actions for this
         ModelAdmin to a tuple of (callable, name, description) for each action.
@@ -1046,21 +1050,25 @@ class ModelAdmin(BaseModelAdmin):
         # this page.
         if self.actions is None or IS_POPUP_VAR in request.GET:
             return {}
-        actions = self._filter_actions_by_permissions(request, self._get_base_actions())
+        base_actions = self._get_base_actions(is_change_view)
+        actions = self._filter_actions_by_permissions(request, base_actions)
         return {name: (func, name, desc) for func, name, desc in actions}
 
-    def get_action_choices(self, request, default_choices=models.BLANK_CHOICE_DASH):
+    def get_action_choices(
+        self, request, default_choices=models.BLANK_CHOICE_DASH, is_change_view=False
+    ):
         """
         Return a list of choices for use in a form object. Each choice is a
         tuple (name, description).
         """
         choices = [*default_choices]
-        for func, name, description in self.get_actions(request).values():
+        actions = self.get_actions(request, is_change_view)
+        for func, name, description in actions.values():
             choice = (name, description % model_format_dict(self.opts))
             choices.append(choice)
         return choices
 
-    def get_action(self, action):
+    def get_action(self, action, is_change_view=False):
         """
         Return a given action from a parameter, which can either be a callable,
         or the name of a method on the ModelAdmin. Return is a tuple of
@@ -1084,7 +1092,7 @@ class ModelAdmin(BaseModelAdmin):
             except KeyError:
                 return None
 
-        description = self._get_action_description(func, action)
+        description = self._get_action_description(func, action, is_change_view)
         return func, action, description
 
     def get_list_display(self, request):
@@ -1640,9 +1648,8 @@ class ModelAdmin(BaseModelAdmin):
 
     def response_action(self, request, queryset):
         """
-        Handle an admin action. This is called if a request is POSTed to the
-        changelist; it returns an HttpResponse if the action was handled, and
-        None otherwise.
+        Handle an admin action. Returns an HttpResponse if the action was
+        handled, and None otherwise.
         """
 
         # There can be multiple action forms on the page (at the top
@@ -1884,11 +1891,18 @@ class ModelAdmin(BaseModelAdmin):
                     request, self.opts, object_id
                 )
 
+        actions = self.get_actions(request, is_change_view=True)
         fieldsets = self.get_fieldsets(request, obj)
         ModelForm = self.get_form(
             request, obj, change=not add, fields=flatten_fieldsets(fieldsets)
         )
         if request.method == "POST":
+            if actions and request.POST.get("action", ""):
+                queryset = self.model._default_manager.get_queryset()
+                if response := self.response_action(request, queryset):
+                    return response
+                return HttpResponseRedirect(request.get_full_path())
+
             form = ModelForm(request.POST, request.FILES, instance=obj)
             formsets, inline_instances = self._create_formsets(
                 request,
@@ -1957,6 +1971,16 @@ class ModelAdmin(BaseModelAdmin):
             title = _("Change %s")
         else:
             title = _("View %s")
+
+        if actions and not add:
+            action_form = self.action_form(auto_id=None)
+            action_form.fields["action"].choices = self.get_action_choices(
+                request, is_change_view=True
+            )
+            media += action_form.media
+        else:
+            action_form = None
+
         context = {
             **self.admin_site.each_context(request),
             "title": title % self.opts.verbose_name,
@@ -1970,6 +1994,8 @@ class ModelAdmin(BaseModelAdmin):
             "source_model": request.GET.get(SOURCE_MODEL_VAR),
             "to_field": to_field,
             "media": media,
+            "action_form": action_form,
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
             "inline_admin_formsets": inline_formsets,
             "errors": helpers.AdminErrorList(form, formsets),
             "preserved_filters": self.get_preserved_filters(request),

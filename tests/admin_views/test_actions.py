@@ -3,6 +3,7 @@ import json
 from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.contrib.admin.views.main import IS_POPUP_VAR
 from django.contrib.auth.models import Permission, User
+from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from django.db import connection
 from django.template.loader import render_to_string
@@ -270,7 +271,9 @@ class AdminActionsTest(TestCase):
             reverse("admin:admin_views_externalsubscriber_changelist"), action_data
         )
         content = b"".join(list(response))
-        self.assertEqual(content, b"This is the content of the file")
+        self.assertEqual(
+            content, b"This is the content of the file written by John Doe"
+        )
         self.assertEqual(response.status_code, 200)
 
     def test_custom_function_action_no_perm_response(self):
@@ -295,13 +298,12 @@ class AdminActionsTest(TestCase):
             response,
             """<label>Action: <select name="action" required>
 <option value="" selected>---------</option>
-<option value="delete_selected">Delete selected external
-subscribers</option>
+<option value="delete_selected">Delete selected external subscribers</option>
 <option value="redirect_to">Redirect to (Awesome action)</option>
-<option value="external_mail">External mail (Another awesome
-action)</option>
-<option value="download">Download subscription</option>
+<option value="external_mail">External mail (Another awesome action)</option>
+<option value="download">Download selected subscriptions</option>
 <option value="no_perm">No permission to run</option>
+<option value="custom_action">Custom action</option>
 </select>""",
             html=True,
         )
@@ -545,3 +547,190 @@ class AdminActionsPermissionTests(TestCase):
             reverse("admin:admin_views_subscriber_changelist"), delete_confirmation_data
         )
         self.assertEqual(response.status_code, 403)
+
+
+@override_settings(ROOT_URLCONF="admin_views.urls")
+class AdminDetailActionsTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.superuser = User.objects.create_superuser(
+            username="super", password="secret", email="super@example.com"
+        )
+        cls.user = User.objects.create_user(
+            username="user",
+            password="secret",
+            email="user@example.com",
+            is_staff=True,
+        )
+        cls.s1 = ExternalSubscriber.objects.create(
+            name="John Doe", email="john@example.org"
+        )
+        content_type = ContentType.objects.get_for_model(ExternalSubscriber)
+        for permission_type in ("view", "add", "change", "delete"):
+            permission = Permission.objects.get(
+                codename=f"{permission_type}_externalsubscriber",
+                content_type=content_type,
+            )
+            cls.user.user_permissions.add(permission)
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_delete_action_not_available_by_default(self):
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk])
+        )
+        self.assertNotContains(response, '<option value="delete_selected">', html=True)
+
+    def test_singular_description_used_for_action_on_changeform(self):
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk])
+        )
+        self.assertContains(
+            response,
+            '<option value="download">Download subscription</option>',
+            html=True,
+        )
+        self.assertNotContains(response, "Download selected subscriptions")
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_changelist")
+        )
+        self.assertNotContains(response, "Download subscription")
+        self.assertContains(
+            response,
+            '<option value="download">Download selected subscriptions</option>',
+            html=True,
+        )
+
+    def test_actions_filtered_by_permissions(self):
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk])
+        )
+        self.assertNotContains(
+            response, '<option value="custom_action">Custom action</option>', html=True
+        )
+        self.client.force_login(self.superuser)
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk])
+        )
+        self.assertContains(
+            response, '<option value="custom_action">Custom action</option>', html=True
+        )
+
+    def test_run_action_permissions(self):
+        # User doesn't have the permission to run the custom action.
+        response = self.client.post(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+            {"action": "custom_action", ACTION_CHECKBOX_NAME: [self.s1.pk]},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        # Add permission for user to run the custom action.
+        content_type = ContentType.objects.get_for_model(ExternalSubscriber)
+        permission = Permission.objects.create(
+            name="custom",
+            codename="custom_externalsubscriber",
+            content_type=content_type,
+        )
+        self.user.user_permissions.add(permission)
+        response = self.client.post(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+            {"action": "custom_action", ACTION_CHECKBOX_NAME: [self.s1.pk]},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"OK")
+
+    def test_detail_action_ordering(self):
+        response = self.client.get(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk])
+        )
+        self.assertContains(
+            response,
+            """<label>Action: <select name="action" required>
+            <option value="" selected>---------</option>
+            <option value="redirect_to">Redirect to (Awesome action)</option>
+            <option value="external_mail">External mail (Another awesome action)
+            </option>
+            <option value="download">Download subscription</option>
+            <option value="no_perm">No permission to run</option>
+            </select>""",
+            html=True,
+        )
+
+    def test_detail_actions_are_not_present_in_add_view(self):
+        response = self.client.get(reverse("admin:admin_views_externalsubscriber_add"))
+        self.assertNotContains(
+            response,
+            "<div class='actions'>",
+            html=True,
+        )
+
+    def test_dropdown_not_displayed_when_no_show_on_change_form_actions(self):
+        self.client.force_login(self.superuser)
+        instance = Actor.objects.create(name="David Tennant", age=45)
+        response = self.client.get(
+            reverse("admin:admin_views_actor_change", args=(instance.pk,))
+        )
+        self.assertNotContains(
+            response,
+            "<div class='actions'>",
+            html=True,
+        )
+
+    def test_update_object_without_action_selected(self):
+        self.client.post(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+            {
+                "name": "Foo Bar",
+                "email": "foo@bar.com",
+                "_save": "Save",
+                "action": "",
+                ACTION_CHECKBOX_NAME: [self.s1.pk],
+            },
+        )
+        external_subscriber = ExternalSubscriber.objects.get()
+        self.assertEqual(external_subscriber.name, "Foo Bar")
+        self.assertEqual(external_subscriber.email, "foo@bar.com")
+
+    def test_object_is_not_updated_when_action_selected(self):
+        self.client.post(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+            {
+                "name": "Foo Bar",
+                "email": "foo@bar.com",
+                "_save": "Save",
+                "action": "external_mail",
+                ACTION_CHECKBOX_NAME: [self.s1.pk],
+            },
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "Greetings from a function action")
+        external_subscriber = ExternalSubscriber.objects.get()
+        self.assertEqual(external_subscriber.name, "John Doe")
+        self.assertEqual(external_subscriber.email, "john@example.org")
+
+    def test_redirect_after_an_action(self):
+        response = self.client.post(
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+            {
+                "name": "Foo Bar",
+                "email": "foo@bar.com",
+                "_save": "Save",
+                "action": "external_mail",
+                ACTION_CHECKBOX_NAME: [self.s1.pk],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            reverse("admin:admin_views_externalsubscriber_change", args=[self.s1.pk]),
+        )
+
+    def test_popup_change_form_has_no_actions(self):
+        change_url = reverse(
+            "admin:admin_views_externalsubscriber_change", args=[self.s1.pk]
+        )
+        response = self.client.get(change_url)
+        self.assertIsNotNone(response.context["action_form"])
+        response = self.client.get(change_url + "?%s" % IS_POPUP_VAR)
+        self.assertIsNone(response.context["action_form"])

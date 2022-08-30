@@ -1,5 +1,6 @@
 import datetime
 
+from django.contrib.admin.templatetags.admin_actions import admin_actions_tag
 from django.contrib.admin.templatetags.admin_urls import add_preserved_filters
 from django.contrib.admin.utils import (
     display_for_field,
@@ -527,20 +528,9 @@ def admin_list_filter(cl, spec):
     )
 
 
-def admin_actions(context):
-    """
-    Track the number of times the action field has been rendered on the page,
-    so we know which value to use.
-    """
-    context["action_index"] = context.get("action_index", -1) + 1
-    return context
-
-
-@register.tag(name="admin_actions")
-def admin_actions_tag(parser, token):
-    return InclusionAdminNode(
-        "admin_actions", parser, token, func=admin_actions, template_name="actions.html"
-    )
+# Allow loading the admin_actions tag from admin_list for backwards
+# compatibility.
+register.tag("admin_actions", admin_actions_tag)
 
 
 @register.tag(name="change_list_object_tools")
