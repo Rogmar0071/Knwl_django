@@ -303,6 +303,97 @@ class AdminViewBasicTestCase(TestCase):
             (failing_msg or "") + "\nResponse:\n" + response.text,
         )
 
+    def test_post_change_password_sensitive_data_raises_exception(self):
+        from unittest.mock import patch
+
+        from django.views.debug import technical_500_response
+
+        sensitive_password = "newpass123!"
+        site = AdminSite()
+        request = RequestFactory().post(
+            "/admin/password_change/",
+            {
+                "old_password": "myusername",
+                "new_password1": sensitive_password,
+                "new_password2": sensitive_password,
+            },
+        )
+        request.user = self.superuser
+        with patch(
+            "django.contrib.auth.views.PasswordChangeView.as_view",
+            side_effect=Exception("Mock error to see sensitive data leaked."),
+        ):
+            try:
+                site.password_change(request)
+            except Exception:
+                exc_info = sys.exc_info()
+            else:
+                self.fail("Expected TypeError was not raised")
+
+            response = technical_500_response(request, *exc_info)
+            self.assertNotContains(
+                response, sensitive_password, html=True, status_code=500
+            )
+            self.assertContains(
+                response,
+                '<tr><td>old_password</td><td class="code">'
+                "<pre>&#39;********************&#39;</pre></td></tr>",
+                html=True,
+                status_code=500,
+            )
+            self.assertContains(
+                response,
+                '<tr><td>new_password1</td><td class="code">'
+                "<pre>&#39;********************&#39;</pre></td></tr>",
+                html=True,
+                status_code=500,
+            )
+            self.assertContains(
+                response,
+                '<tr><td>new_password2</td><td class="code">'
+                "<pre>&#39;********************&#39;</pre></td></tr>",
+                html=True,
+                status_code=500,
+            )
+
+    def test_post_login_sensitive_data_raises_exception(self):
+        from unittest.mock import patch
+
+        from django.views.debug import technical_500_response
+
+        sensitive_password = "newpass123!"
+        site = AdminSite()
+        request = RequestFactory().post(
+            "/admin/login/",
+            {
+                "username": "myusername",
+                "password": sensitive_password,
+            },
+        )
+
+        with patch(
+            "django.contrib.auth.views.LoginView.as_view",
+            side_effect=Exception("Mock error to see sensitive data leaked."),
+        ):
+            try:
+                site.login(request)
+            except Exception:
+                exc_info = sys.exc_info()
+            else:
+                self.fail("Expected TypeError was not raised")
+
+            response = technical_500_response(request, *exc_info)
+            self.assertNotContains(
+                response, sensitive_password, html=True, status_code=500
+            )
+            self.assertContains(
+                response,
+                '<tr><td>password</td><td class="code">'
+                "<pre>&#39;********************&#39;</pre></td></tr>",
+                html=True,
+                status_code=500,
+            )
+
 
 class AdminViewBasicTest(AdminViewBasicTestCase):
     def test_trailing_slash_required(self):
