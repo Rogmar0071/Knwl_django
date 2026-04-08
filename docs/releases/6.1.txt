@@ -136,13 +136,17 @@ Minor features
   mitigation:
 
   * ``check_password_with_timing_attack_mitigation(user, password)``
+
   * ``acheck_password_with_timing_attack_mitigation(user, password)``
 
   Those helpers are currently used by:
 
   * ``modwsgi.handlers.check_password()``
+
   * ``backends.ModelBackend.authenticate()``
+
   * ``backends.ModelBackend.aauthenticate()``
+
 
 :mod:`django.contrib.contenttypes`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
