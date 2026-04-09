@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import asgiref.sync
+
 from django.conf import settings
 from django.contrib.auth import aauthenticate, authenticate
 from django.contrib.auth.backends import RemoteUserBackend
@@ -451,7 +453,28 @@ class CustomHeaderRemoteUserTest(RemoteUserTest):
     """
 
     middleware = "auth_tests.test_remote_user.CustomHeaderMiddleware"
+    # Using the HTTP_ prefix here is mandatory for WSGI. For ASGI, this is
+    # fine, but note that the key in request.META will be HTTP_HTTP_AUTHUSER.
     header = "HTTP_AUTHUSER"
+
+
+class CustomHeaderMiddlewareASGI(RemoteUserMiddleware):
+    """
+    This middleware is for ASGI only, so it can use a hyphenated header name
+    and depend on the header being looked up in request.headers.
+    """
+
+    header = "Auth-User-With-Hyphens"
+
+
+class CustomHeaderRemoteUserTestASGI(RemoteUserTest):
+    middleware = "auth_tests.test_remote_user.CustomHeaderMiddlewareASGI"
+    header = "Auth-User-With-Hyphens"
+
+    def setUp(self):
+        method = getattr(self, self._testMethodName)
+        if not isinstance(method, asgiref.sync.AsyncToSync):
+            self.skipTest("This test covers async-only functionality")
 
 
 class PersistentRemoteUserTest(RemoteUserTest):

@@ -76,7 +76,10 @@ regardless of ``AUTHENTICATION_BACKENDS``.
 
 If your authentication mechanism uses a custom HTTP header and not
 ``REMOTE_USER``, you can subclass ``RemoteUserMiddleware`` and set the
-``header`` attribute to the desired ``request.META`` key. For example:
+``header`` attribute. Under WSGI, this value is looked up in ``request.META``,
+so it should be prefixed with ``HTTP_``. Under ASGI, this value is looked up in
+:attr:`.HttpRequest.headers`, so it should not be prefixed -- it should
+correspond to the header your authentication mechanism will set. For example:
 
 .. code-block:: python
    :caption: ``mysite/middleware.py``
@@ -85,7 +88,8 @@ If your authentication mechanism uses a custom HTTP header and not
 
 
     class CustomHeaderRemoteUserMiddleware(RemoteUserMiddleware):
-        header = "HTTP_AUTHUSER"
+        header = "HTTP_AUTHUSER"  # For WSGI deployments
+        # header = "AUTHUSER"  # For ASGI deployments
 
 This custom middleware is then used in the :setting:`MIDDLEWARE` setting
 instead of :class:`django.contrib.auth.middleware.RemoteUserMiddleware`::
@@ -117,12 +121,18 @@ instead of :class:`django.contrib.auth.middleware.RemoteUserMiddleware`::
     doesn't start with ``HTTP_`` in ``request.META`` can only be set by your
     WSGI server, not directly from an HTTP request header. This warning *does*
     apply by default on ASGI, because in the async path, the middleware
-    prepends ``HTTP_`` to the defined header name before looking it up in
-    ``request.META``.
+    looks up headers in :attr:`.HttpRequest.headers`, any one of which could be
+    supplied by a client.
 
 If you need more control, you can create your own authentication backend
 that inherits from :class:`~django.contrib.auth.backends.RemoteUserBackend` and
 override one or more of its attributes and methods.
+
+    .. versionchanged:: 6.1
+
+        In older versions, the async path prefixed ``"HTTP_"`` to the header
+        attribute before performing a lookup against ``request.META``, rather
+        than the more flexible :attr:`.HttpRequest.headers` lookup.
 
 .. _persistent-remote-user-middleware-howto:
 
