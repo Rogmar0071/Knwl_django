@@ -726,6 +726,8 @@ For each field, we describe the default widget used if you don't specify
 
     .. method:: set_choices()
 
+        .. versionadded:: 6.1
+
         Scans the directory at :attr:`path` and refreshes the field's
         choices. This is called automatically during ``__init__``, but can
         also be called explicitly to pick up files added to the directory
