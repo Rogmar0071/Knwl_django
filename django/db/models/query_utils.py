@@ -66,7 +66,7 @@ class Q(tree.Node):
         if connector not in obj.connectors:
             connector_reprs = ", ".join(f"{conn!r}" for conn in obj.connectors[1:])
             raise ValueError(f"connector must be one of {connector_reprs}, or None.")
-        super().create(children=children, connector=connector, negated=negated)
+        return super().create(children=children, connector=connector, negated=negated)
 
     def _combine(self, other, conn):
         if getattr(other, "conditional", False) is False:
