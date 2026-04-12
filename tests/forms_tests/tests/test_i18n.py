@@ -1,4 +1,4 @@
-import re
+import textwrap
 
 from django.db.models.utils import get_blank_choice_label
 from django.forms import (
@@ -136,35 +136,28 @@ class FormsI18nTests(SimpleTestCase):
             )
 
         f = SomeForm()
-        pattern = r"((?<=\>)\s+|\n)"
 
-        self.assertEqual(
-            re.sub(pattern, "", f.as_p()),
-            re.sub(
-                pattern,
-                "",
-                """<p><label for="id_somechoices">Somechoices:</label>
-<select name="somechoices" id="id_somechoices">
-<option value="0">- Select an option -</option>
-<option value="1">Test 1</option>
-<option value="2">Test 2</option></select></p>
-""",
-            ),
+        self.assertHTMLEqual(
+            f.as_p(),
+            textwrap.dedent("""
+            <p>
+                <label for="id_somechoices">Somechoices:</label>
+                <select name="somechoices" id="id_somechoices">
+                <option value="0">- Select an option -</option>
+                <option value="1">Test 1</option>
+                <option value="2">Test 2</option></select>
+            </p>"""),
         )
 
         with translation.override("de"):
-            self.assertEqual(
-                re.sub(pattern, "", f.as_p()),
-                re.sub(
-                    pattern,
-                    "",
-                    """<p><label for="id_somechoices">Somechoices:</label>
-<select name="somechoices" id="id_somechoices">
-<option value="0">- Wähle eine Option -</option>
-<option value="1">Test 1</option>
-<option value="2">Test 2</option></select></p>
-""",
-                ),
+            self.assertHTMLEqual(
+                f.as_p(),
+                textwrap.dedent("""<p><label for="id_somechoices">Somechoices:</label>
+                    <select name="somechoices" id="id_somechoices">
+                    <option value="0">- Wähle eine Option -</option>
+                    <option value="1">Test 1</option>
+                    <option value="2">Test 2</option></select>
+                </p>"""),
             )
 
 
