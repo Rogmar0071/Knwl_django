@@ -1710,6 +1710,9 @@ renderers are:
 ``USE_BLANK_CHOICE_DASH``
 ------------------------------------
 
+.. versionadded:: 6.1
+.. deprecated:: 6.1
+
 Set this transitional setting to ``True`` to revert back to the old default
 blank choice label in forms.
 

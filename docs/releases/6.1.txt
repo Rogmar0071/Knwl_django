@@ -520,6 +520,7 @@ Miscellaneous
 
 * The ``django.db.models.fields.BLANK_CHOICE_DASH`` constant is deprecated
   in favor of the new constant ``django.db.models.fields.BLANK_CHOICE_LABEL``.
+  
 * The undocumented ``get_placeholder`` method of
   :class:`~django.db.models.Field` is deprecated in favor of the newly
   introduced ``get_placeholder_sql`` method, which has the same input signature
