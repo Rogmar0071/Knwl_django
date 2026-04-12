@@ -70,8 +70,9 @@ class AltersData:
 
 
 def get_blank_choice_label():
-    # RemovedInDjango70Warning: At the end of the deprecation, remove import
-    # and if block.
+    # RemovedInDjango70Warning: At the end of the deprecation, remove this
+    # function and use .fields.BLANK_CHOICE_LABEL directly instead of
+    # get_blank_choice_label().
     from django.conf import settings
 
     from .fields import BLANK_CHOICE_DASH, BLANK_CHOICE_LABEL
