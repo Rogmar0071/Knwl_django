@@ -1402,7 +1402,7 @@ generating choices. See :ref:`iterating-relationship-choices` for details.
 
     .. versionchanged:: 6.1
 
-        The default empty label was changed from ``"---------"``to
+        The default empty label was changed from ``"---------"`` to
         ``"- Select an option -"``.
 
     .. attribute:: to_field_name
