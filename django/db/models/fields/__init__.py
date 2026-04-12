@@ -15,6 +15,7 @@ from django.core import checks, exceptions, validators
 from django.db import connection, connections, router
 from django.db.models.constants import LOOKUP_SEP
 from django.db.models.query_utils import DeferredAttribute, RegisterLookupMixin
+from django.db.models.utils import get_blank_choice_label
 from django.db.utils import NotSupportedError
 from django.utils import timezone
 from django.utils.choices import (
@@ -39,6 +40,7 @@ from django.utils.translation import gettext_lazy as _
 
 __all__ = [
     "AutoField",
+    "BLANK_CHOICE_LABEL",
     # RemovedInDjango70Warning
     "BLANK_CHOICE_DASH",
     "BigAutoField",
@@ -1102,7 +1104,7 @@ class Field(RegisterLookupMixin):
         as <select> choices for this field.
         """
         if blank_choice is None:
-            blank_choice = [("", BLANK_CHOICE_LABEL)]
+            blank_choice = [("", get_blank_choice_label())]
         if self.choices is not None:
             if include_blank:
                 return BlankChoiceIterator(self.choices, blank_choice)
