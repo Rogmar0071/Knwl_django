@@ -240,10 +240,7 @@ Forms
 
 * The new constant ``django.db.models.fields.BLANK_CHOICE_LABEL`` defines a
   more accessible and translatable default label for the blank choice in
-  forms. It is looked up by
-  :func:`django.db.models.utils.get_blank_choice_label` and appended to most
-  ``choices`` lists. The default label can be overridden by any app's
-  :meth:`~django.apps.AppConfig.ready` method. The transitional setting
+  forms, which is appended to most ``choices`` lists. The transitional setting
   :setting:`USE_BLANK_CHOICE_DASH` allows you to revert back to the old
   default label.
 
