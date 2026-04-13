@@ -1,3 +1,4 @@
+import unittest
 from datetime import UTC, datetime
 
 import asgiref.sync
@@ -7,6 +8,7 @@ from django.contrib.auth import aauthenticate, authenticate
 from django.contrib.auth.backends import RemoteUserBackend
 from django.contrib.auth.middleware import RemoteUserMiddleware
 from django.contrib.auth.models import User
+from django.middleware.common import CommonMiddleware
 from django.middleware.csrf import _get_new_csrf_string, _mask_cipher_secret
 from django.test import (
     AsyncClient,
@@ -458,18 +460,32 @@ class CustomHeaderRemoteUserTest(RemoteUserTest):
     header = "HTTP_AUTHUSER"
 
 
-class CustomHeaderMiddlewareASGI(RemoteUserMiddleware):
+class CustomHeaderRemoteUserASGITest(RemoteUserTest):
     """
-    This middleware is for ASGI only, so it can use a hyphenated header name
-    and depend on the header being looked up in request.headers.
+    Currently, if a sync-only middleware follows RemoteUserMiddleware, that
+    will force RemoteUserMiddleware to run under a sync path. In that case,
+    the header attribute should correspond to the un-prefixed form.
+    XXX: deprecate something here.
     """
 
-    header = "Auth-User-With-Hyphens"
+    middleware = "auth_tests.test_remote_user.CustomHeaderMiddleware"
+    header = "AUTHUSER"
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
 
-class CustomHeaderRemoteUserTestASGI(RemoteUserTest):
-    middleware = "auth_tests.test_remote_user.CustomHeaderMiddlewareASGI"
-    header = "Auth-User-With-Hyphens"
+        # Patch CommonMiddleware to be sync-only, and order it last. This will
+        # force process_request() to run even on an async request.
+        common = settings.MIDDLEWARE[:].pop(1)
+        # If this mock is removed, then methods in this class will fail without
+        # making cls.header begin with HTTP_, like CustomHeaderRemoteUserTest.
+        cls.enterClassContext(
+            unittest.mock.patch.object(CommonMiddleware, "async_capable", False)
+        )
+        cls.enterClassContext(
+            override_settings(MIDDLEWARE=[*settings.MIDDLEWARE, cls.middleware, common])
+        )
 
     def setUp(self):
         method = getattr(self, self._testMethodName)
