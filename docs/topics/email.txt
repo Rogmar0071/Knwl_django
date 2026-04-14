@@ -270,6 +270,13 @@ can be ``0`` or ``1`` since it can only send one message).
     Passing ``fail_silently`` and later parameters as positional arguments is
     deprecated.
 
+.. deprecated:: 6.1
+
+    The ``fail_silently``, ``auth_user``, ``auth_password``, and ``connection``
+    arguments are deprecated. In most cases they can be replaced by ``using``
+    with an appropriate :setting:`EMAIL_PROVIDERS` configuration. See
+    :ref:`migrating-to-email-providers`.
+
 .. versionchanged:: 6.1
 
     The ``using`` argument was added.
@@ -326,6 +333,12 @@ The return value will be the number of successfully delivered messages.
     Passing ``fail_silently`` and later parameters as positional arguments is
     deprecated.
 
+.. deprecated:: 6.1
+
+    The ``fail_silently``, ``auth_user``, ``auth_password``, and ``connection``
+    arguments are deprecated. In most cases they can be replaced by ``using``
+    with an appropriate :setting:`EMAIL_PROVIDERS` configuration. See
+    :ref:`migrating-to-email-providers`.
 
 .. versionchanged:: 6.1
 
@@ -394,6 +407,13 @@ used.
     Passing ``fail_silently`` and later parameters as positional arguments is
     deprecated.
 
+.. deprecated:: 6.1
+
+    The ``fail_silently`` and ``connection`` arguments are deprecated. In most
+    cases they can be replaced by ``using`` with an appropriate
+    :setting:`EMAIL_PROVIDERS` configuration. See
+    :ref:`migrating-to-email-providers`.
+
 .. versionchanged:: 6.1
 
     The ``using`` argument was added.
@@ -414,6 +434,13 @@ setting.
 
     Passing ``fail_silently`` and later parameters as positional arguments is
     deprecated.
+
+.. deprecated:: 6.1
+
+    The ``fail_silently`` and ``connection`` arguments are deprecated. In most
+    cases they can be replaced by ``using`` with an appropriate
+    :setting:`EMAIL_PROVIDERS` configuration. See
+    :ref:`migrating-to-email-providers`.
 
 .. versionchanged:: 6.1
 
@@ -503,11 +530,15 @@ email backend API :ref:`provides an alternative
       an email message. The corresponding attribute is ``extra_headers``.
 
     * ``connection``: An :ref:`email backend <topic-email-backends>` instance.
-      Use this parameter if you are sending the :class:`!EmailMessage` via
-      :meth:`send` and you want to use the same connection for multiple
-      messages. If omitted, a new connection is created when :meth:`send` is
-      called. This parameter is ignored when using
+      This parameter is ignored when using
       :ref:`send_messages() <topics-sending-multiple-emails>`.
+
+      .. deprecated:: 6.1
+
+        The ``connection`` argument is deprecated. Instead, define an
+        :setting:`EMAIL_PROVIDERS` configuration with the desired connection
+        options, and then call :meth:`EmailMessage.send(using="...") <send>`
+        with that provider's alias. See :ref:`migrating-to-email-providers`.
 
     .. deprecated:: 6.0
 
@@ -540,12 +571,14 @@ email backend API :ref:`provides an alternative
         :setting:`EMAIL_PROVIDERS` alias to use to send the mail. If not given,
         the default email provider will be used.
 
-        If a connection was specified when the email was constructed, that
-        connection will be used. Providing both a connection and ``using`` will
-        raise an error.
+        If a deprecated connection was specified when the email was
+        constructed, that connection will be used. Providing both a connection
+        and ``using`` will raise an error.
 
-        If the keyword argument ``fail_silently`` is ``True``, exceptions
-        raised while sending the message will be quashed.
+        If the deprecated keyword argument ``fail_silently`` is ``True``,
+        certain backend-dependent exceptions while sending the message will be
+        ignored. Providing both ``fail_silently`` and ``using`` will raise an
+        error.
 
         .. versionchanged:: 6.1
 
@@ -553,6 +586,11 @@ email backend API :ref:`provides an alternative
 
             Older versions ignored ``fail_silently=True`` when a ``connection``
             was also provided. This now raises a ``TypeError``.
+
+        .. deprecated:: 6.1
+
+            The ``fail_silently`` argument is deprecated. See
+            :ref:`migrating-to-email-providers` for alternatives.
 
     .. method:: message(*, policy=email.policy.default)
 
@@ -1243,35 +1281,43 @@ email backends.
 
 .. function:: get_connection(backend=None, *, fail_silently=False, **kwargs)
 
-    Older function that returns an instance of an email backend. New code
-    should use :data:`providers[alias] <providers>` instead.
+    The deprecated :func:`!django.core.mail.get_connection` function creates
+    and returns an instance of an email backend. Its behavior depends on the
+    :setting:`EMAIL_PROVIDERS` setting and how the function is called.
 
-    By default, a call to ``get_connection()`` will return an instance of the
-    email backend specified in :setting:`EMAIL_BACKEND`. If you specify the
-    ``backend`` argument, an instance of that backend will be instantiated.
+    If the :setting:`EMAIL_PROVIDERS` setting is *not* defined:
 
-    The keyword-only ``fail_silently`` argument controls how the backend should
-    handle errors. If ``fail_silently`` is True, exceptions during the email
-    sending process will be silently ignored.
+    * ``get_connection()`` with no arguments will return an instance of the
+      email backend specified in :setting:`EMAIL_BACKEND`.
+    * If you specify the ``backend`` argument, an instance of that backend will
+      be instantiated.
+    * If the keyword argument ``fail_silently`` is True, certain
+      backend-dependent exceptions during the email sending process will be
+      silently ignored.
+    * All other keyword arguments are passed directly to the constructor of the
+      email backend.
 
-    All other keyword arguments are passed directly to the constructor of the
-    email backend.
+    If the :setting:`EMAIL_PROVIDERS` setting *is* defined:
 
-    .. deprecated:: 6.1
-
-        If the :setting:`EMAIL_PROVIDERS` setting is defined,
-        :func:`!get_connection` will return :data:`providers.default` if called
-        with no arguments. If called with only keyword arguments (including
-        ``fail_silently``), it will create an instance of
-        ``EMAIL_PROVIDERS["default"]`` with any keywords added to the
-        default provider's :setting:`OPTIONS <EMAIL_PROVIDERS-OPTIONS>`.
-
-        When :setting:`EMAIL_PROVIDERS` is defined, calling
-        :func:`get_connection` with a backend import path raises an error.
+    * ``get_connection()`` with no arguments will return
+      :data:`providers.default`.
+    * ``get_connection(...)`` called with only ``fail_silently`` or other
+      keyword arguments will create an instance of
+      ``EMAIL_PROVIDERS["default"]`` with any keywords added to the
+      default provider's :setting:`OPTIONS <EMAIL_PROVIDERS-OPTIONS>`.
+    * ``get_connection(backend, ...)`` with a backend import path will raise
+      an error.
 
     .. deprecated:: 6.0
 
         Passing ``fail_silently`` as positional argument is deprecated.
+
+    .. deprecated:: 6.1
+
+        :func:`!get_connection` is deprecated and will be removed in Django
+        7.0. Switch to :data:`providers[alias] <providers>`. See
+        :ref:`migrating-to-email-providers` for specific examples.
+
 
 Configuring email for development
 =================================

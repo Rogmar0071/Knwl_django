@@ -572,6 +572,24 @@ Email
   :setting:`EMAIL_PROVIDERS` configuration dictionary as described in
   :ref:`migrating-to-email-providers`.
 
+* :func:`.mail.get_connection` is deprecated. See
+  :ref:`migrating-to-email-providers` for replacement options.
+
+* The ``connection`` argument to :func:`.send_mail`, :func:`.send_mass_mail`,
+  :func:`.mail_admins`, :func:`.mail_managers`, and :class:`.EmailMessage` is
+  deprecated. The ``EmailMessage.connection`` attribute is also deprecated.
+  Switch to the ``using`` argument with an :setting:`EMAIL_PROVIDERS` alias.
+
+* The ``fail_silently`` argument to :func:`.send_mail`,
+  :func:`.send_mass_mail`, :func:`.mail_admins`, :func:`.mail_managers`, and
+  :meth:`.EmailMessage.send` is deprecated. See
+  :ref:`migrating-to-email-providers` for alternatives.
+
+* The ``auth_user`` and ``auth_password`` arguments to :func:`.send_mail` and
+  :func:`.send_mass_mail` are deprecated. Replace them with ``"username"`` and
+  ``"password"`` :setting:`OPTIONS <EMAIL_PROVIDERS-OPTIONS>` in
+  :setting:`EMAIL_PROVIDERS`.
+
 * The ``BaseEmailBackend.__init__()`` constructor no longer silently ignores
   unknown keyword arguments. Custom email backend subclasses should ensure they
   have consumed all supported ``**kwargs`` before forwarding the remainder to
