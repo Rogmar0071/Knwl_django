@@ -596,6 +596,10 @@ Email
   superclass init. The base class now issues a deprecation warning for unknown
   arguments, and it will treat them as errors starting in Django 7.0.
 
+* Support for ``fail_silently`` in the ``BaseEmailBackend`` is deprecated.
+  A custom email backend that wants to support ``fail_silently`` should manage
+  its own local attribute, not pass it to the base backend constructor.
+
 
 Miscellaneous
 -------------

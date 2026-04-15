@@ -83,7 +83,7 @@ details on these changes.
   ``EmailMessage.connection`` attribute will also be removed.
 
 * The ``BaseEmailBackend.__init__()`` method will raise errors for unknown
-  keyword arguments.
+  keyword arguments and will remove support for ``fail_silently``.
 
 .. _deprecation-removed-in-6.1:
 
