@@ -88,6 +88,9 @@ details on these changes.
 * The ``BaseEmailBackend.__init__()`` method will raise errors for unknown
   keyword arguments and will remove support for ``fail_silently``.
 
+* The ``email_backend`` argument of :class:`.log.AdminEmailHandler` will be
+  removed.
+
 .. _deprecation-removed-in-6.1:
 
 6.1

@@ -553,6 +553,12 @@ Miscellaneous
   ``SimpleUploadedFile`` retain the previous behavior of evaluating based on
   the ``name`` attribute.
 
+* The undocumented ``connection()`` method of
+  :class:`.log.AdminEmailHandler` has been removed and is no longer called.
+  Subclasses overriding :meth:`.AdminEmailHandler.send_mail` should follow
+  the guidance for replacing ``mail.get_connection()`` described in
+  :ref:`migrating-to-email-providers`.
+
 .. _deprecated-features-6.1:
 
 Features deprecated in 6.1
@@ -631,6 +637,9 @@ Miscellaneous
   object passed as the ``compiler`` argument to the ``as_sql()`` method of
   :ref:`expressions <writing-your-own-query-expressions>`, is deprecated in
   favor of the newly introduced ``quote_name()`` method.
+
+* The ``email_backend`` argument of :class:`.log.AdminEmailHandler` is
+  deprecated in favor of the newly introduced ``using`` argument.
 
 Features removed in 6.1
 =======================
