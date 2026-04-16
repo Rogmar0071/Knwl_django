@@ -23,6 +23,7 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.common import no_append_slash
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.i18n import JavaScriptCatalog
 
 all_sites = WeakSet()
@@ -348,6 +349,9 @@ class AdminSite:
             "log_entries": self.get_log_entries(request),
         }
 
+    @method_decorator(
+        sensitive_post_parameters("old_password", "new_password1", "new_password2")
+    )
     def password_change(self, request, extra_context=None):
         """
         Handle the "change password" task -- both form display and validation.
@@ -411,8 +415,8 @@ class AdminSite:
         request.current_app = self.name
         return LogoutView.as_view(**defaults)(request)
 
-    @method_decorator(never_cache)
     @login_not_required
+    @method_decorator(sensitive_post_parameters("password"), never_cache)
     def login(self, request, extra_context=None):
         """
         Display the login form for the given HttpRequest.
