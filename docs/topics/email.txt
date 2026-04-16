@@ -1054,8 +1054,8 @@ Example::
     provider.
 
     When the SMTP backend is used without :setting:`EMAIL_PROVIDERS` defined,
-    the options listed above are obtained from the :setting:`EMAIL_HOST`,
-    :setting:`EMAIL_PORT`, :setting:`EMAIL_HOST_USER`,
+    the options listed above are obtained from the deprecated
+    :setting:`EMAIL_HOST`, :setting:`EMAIL_PORT`, :setting:`EMAIL_HOST_USER`,
     :setting:`EMAIL_HOST_PASSWORD`, :setting:`EMAIL_USE_TLS`,
     :setting:`EMAIL_USE_SSL`, :setting:`EMAIL_SSL_KEYFILE`,
     :setting:`EMAIL_SSL_CERTFILE`, and :setting:`EMAIL_TIMEOUT` settings,
@@ -1065,11 +1065,23 @@ Example::
 
 .. class:: backends.smtp.EmailBackend
 
+    Directly instantiating an ``EmailBackend`` class is not recommended. Use
+    :data:`providers` to obtain a backend instance.
+
+    When constructed directly, the SMTP ``EmailBackend`` class accepts the
+    options listed above as keyword arguments. Default values come from the
+    corresponding, deprecated ``EMAIL_*`` settings. ``host`` is not required
+    and defaults to ``"localhost"``, and ``port`` defaults to ``25`` even if
+    ``use_tls`` or ``use_ssl`` is True.
+
+    When the :setting:`EMAIL_PROVIDERS` setting is defined, attempting to
+    directly create an SMTP ``EmailBackend`` will raise an ``AttributeError``.
+
     .. deprecated:: 6.1
 
-        Directly constructing an instance of an ``EmailBackend`` class is not
-        recommended and will be unsupported starting in Django 7.0. Use
-        :data:`providers` to obtain a backend instance.
+        Directly constructing an instance of an ``EmailBackend`` class will be
+        unsupported in Django 7.0. Undocumented use will result in different
+        default argument handling compared to earlier releases.
 
 .. _topic-email-smtp-private-ca:
 

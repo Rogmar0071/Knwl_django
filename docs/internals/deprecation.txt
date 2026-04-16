@@ -82,6 +82,9 @@ details on these changes.
   constructor, and :meth:`.EmailMessage.send`. Support for the
   ``EmailMessage.connection`` attribute will also be removed.
 
+* Directly creating instances of the ``smtp.EmailBackend`` class will become
+  unsupported, and the class documentation for that backend will be removed.
+
 * The ``BaseEmailBackend.__init__()`` method will raise errors for unknown
   keyword arguments and will remove support for ``fail_silently``.
 

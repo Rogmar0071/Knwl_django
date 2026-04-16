@@ -590,6 +590,10 @@ Email
   ``"password"`` :setting:`OPTIONS <EMAIL_PROVIDERS-OPTIONS>` in
   :setting:`EMAIL_PROVIDERS`.
 
+* Directly constructing and using instances of the
+  :ref:`smtp.EmailBackend <topic-email-smtp-backend>` class is deprecated. Use
+  :data:`.mail.providers` to obtain email backend instances.
+
 * The ``BaseEmailBackend.__init__()`` constructor no longer silently ignores
   unknown keyword arguments. Custom email backend subclasses should ensure they
   have consumed all supported ``**kwargs`` before forwarding the remainder to
