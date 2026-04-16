@@ -67,10 +67,6 @@ following approach::
 Configuring email
 =================
 
-.. TODO: A later commit will update the new project settings template to define
-         EMAIL_PROVIDERS with a console "default" provider. This section is
-         written as though that change is already in place.
-
 New Django projects are not configured to send email by default. Instead, email
 is printed to ``stdout`` as a development aid (for projects created with
 :djadmin:`startproject`) or results in an ``EmailProviderDoesNotExist`` error
