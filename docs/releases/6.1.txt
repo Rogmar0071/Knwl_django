@@ -256,7 +256,11 @@ Email
 Error Reporting
 ~~~~~~~~~~~~~~~
 
-* ...
+* The internal implementation of :class:`.BrokenLinkEmailsMiddleware` has been
+  updated for email providers. If you have a subclassed it (as suggested in
+  :doc:`/howto/error-reporting`) to customize email sending behavior, you may
+  want to review the updates in the base :class:`.BrokenLinkEmailsMiddleware`
+  class.
 
 File Storage
 ~~~~~~~~~~~~
