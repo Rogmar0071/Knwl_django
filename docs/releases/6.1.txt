@@ -140,6 +140,9 @@ Minor features
 :mod:`django.contrib.gis`
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
+* The OpenLayers library used by the GIS widgets is updated
+  from version 7.2.2 to 10.9.0.
+
 * The :lookup:`isempty` lookup and
   :class:`IsEmpty() <django.contrib.gis.db.models.functions.IsEmpty>`
   database function are now supported on SpatiaLite.
