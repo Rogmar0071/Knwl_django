@@ -1002,3 +1002,25 @@ class ManyToOneTests(TestCase):
             a2._state.fetch_mode,
             FETCH_PEERS,
         )
+
+    def test_fetch_mode_fetch_peers_reverse_with_deferred_fk(self):
+        """
+        Using defer() on a related manager queryset inheriting FETCH_PEERS
+        from its origin instance correctly loads the deferred FK.
+        """
+        Article.objects.create(
+            headline="Another article",
+            pub_date=datetime.date(2005, 7, 27),
+            reporter=self.r,
+        )
+        r = Reporter.objects.fetch_mode(FETCH_PEERS).get(pk=self.r.pk)
+        # The related manager inherits FETCH_PEERS from the reporter.
+        articles = list(r.article_set.defer("reporter"))
+        self.assertEqual(len(articles), 2)
+        # Accessing the deferred FK should not raise TypeError.
+        with self.assertNumQueries(2):
+            # 1 query to batch-load deferred reporter_id for all peers,
+            # 1 query to batch-load the related reporter for all peers.
+            self.assertEqual(articles[0].reporter, self.r)
+        with self.assertNumQueries(0):
+            self.assertEqual(articles[1].reporter, self.r)
