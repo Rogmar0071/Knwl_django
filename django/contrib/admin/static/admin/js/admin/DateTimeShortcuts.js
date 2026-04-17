@@ -19,6 +19,7 @@
         },
         dismissClockFunc: [],
         dismissCalendarFunc: [],
+        focusTrapFunc: [],
         calendarDivName1: 'calendarbox', // name of calendar <div> that gets toggled
         calendarDivName2: 'calendarin', // name of <div> that contains calendar
         calendarLinkName: 'calendarlink', // name of the link that is used to toggle
@@ -44,6 +45,40 @@
                     DateTimeShortcuts.addTimezoneWarning(inp);
                 }
             }
+        },
+        createFocusTrap: function(box, num) {
+            return function(e) {
+                if (box.style.display === 'none') {
+                    return;
+                }
+                const cal = box.querySelector('#' + DateTimeShortcuts.calendarDivName2 + num);
+                const dates = cal ? cal.querySelectorAll('table a') : [];
+                const idx = Array.prototype.indexOf.call(dates, document.activeElement);
+                const move = {'ArrowLeft': -1, 'ArrowUp': -7, 'ArrowRight': 1, 'ArrowDown': 7};
+
+                if (e.key === 'Tab') {
+                    // Trap focus within the popup by wrapping to the opposite end
+                    // when tabbing beyond the first or last focusable element
+                    const f = box.querySelectorAll('a, button');
+                    if ((e.shiftKey && document.activeElement === f[0]) || (!e.shiftKey && document.activeElement === f[f.length - 1])) {
+                        e.preventDefault();
+                        f[e.shiftKey ? f.length - 1 : 0].focus();
+                    }
+                } else if (move[e.key] && idx >= 0) {
+                    e.preventDefault();
+                    const newIdx = idx + move[e.key];
+                    if (newIdx >= 0 && newIdx < dates.length) {
+                        dates[newIdx].focus();
+                    } else if (e.key === 'ArrowLeft' && idx === 0) {
+                        DateTimeShortcuts.drawPrev(num);
+                        const links = cal.querySelectorAll('table a');
+                        links[links.length - 1].focus();
+                    } else if (e.key === 'ArrowRight' && idx === dates.length - 1) {
+                        DateTimeShortcuts.drawNext(num);
+                        cal.querySelectorAll('table a')[0].focus();
+                    }
+                }
+            };
         },
         // Return the current time while accounting for the server timezone.
         now: function() {
@@ -107,7 +142,11 @@
         addClock: function(inp) {
             const num = DateTimeShortcuts.clockInputs.length;
             DateTimeShortcuts.clockInputs[num] = inp;
-            DateTimeShortcuts.dismissClockFunc[num] = function() { DateTimeShortcuts.dismissClock(num); return true; };
+            DateTimeShortcuts.dismissClockFunc[num] = function() {
+                DateTimeShortcuts.dismissClock(num);
+                DateTimeShortcuts.restoreClockLinkFocus(num);
+                return true;
+            };
 
             // Shortcut links (clock icon and "Now" link)
             const shortcuts_span = document.createElement('span');
@@ -129,6 +168,12 @@
                 // avoid triggering the document click handler to dismiss the clock
                 e.stopPropagation();
                 DateTimeShortcuts.openClock(num);
+            });
+            clock_link.addEventListener('keydown', function(e) {
+                if (e.key === ' ') {
+                    //Space Key opens the popup
+                    DateTimeShortcuts.openClock(num);
+                }
             });
 
             quickElement(
@@ -185,13 +230,18 @@
             cancel_link.addEventListener('click', function(e) {
                 e.preventDefault();
                 DateTimeShortcuts.dismissClock(num);
+                DateTimeShortcuts.restoreClockLinkFocus(num);
             });
 
             document.addEventListener('keyup', function(event) {
-                if (event.which === 27) {
+                if (event.key === 'Escape') {
                     // ESC key closes popup
-                    DateTimeShortcuts.dismissClock(num);
-                    event.preventDefault();
+                    const box = document.getElementById(DateTimeShortcuts.clockDivName + num);
+                    if (box && box.style.display !== 'none') {
+                        DateTimeShortcuts.dismissClock(num);
+                        DateTimeShortcuts.restoreClockLinkFocus(num);
+                        event.preventDefault();
+                    }
                 }
             });
         },
@@ -214,10 +264,20 @@
             // Show the clock box
             clock_box.style.display = 'block';
             document.addEventListener('click', DateTimeShortcuts.dismissClockFunc[num]);
+            const nowLink = clock_box.querySelector('a');
+            if (nowLink) {
+                nowLink.focus();
+            }
+            DateTimeShortcuts.focusTrapFunc[num] = DateTimeShortcuts.createFocusTrap(clock_box, num);
+            document.addEventListener('keydown', DateTimeShortcuts.focusTrapFunc[num]);
         },
         dismissClock: function(num) {
             document.getElementById(DateTimeShortcuts.clockDivName + num).style.display = 'none';
             document.removeEventListener('click', DateTimeShortcuts.dismissClockFunc[num]);
+            document.removeEventListener('keydown', DateTimeShortcuts.focusTrapFunc[num]);
+        },
+        restoreClockLinkFocus: function(num) {
+            document.getElementById(DateTimeShortcuts.clockLinkName + num).focus();
         },
         handleClockQuicklink: function(num, val) {
             let d;
@@ -236,7 +296,11 @@
             const num = DateTimeShortcuts.calendars.length;
 
             DateTimeShortcuts.calendarInputs[num] = inp;
-            DateTimeShortcuts.dismissCalendarFunc[num] = function() { DateTimeShortcuts.dismissCalendar(num); return true; };
+            DateTimeShortcuts.dismissCalendarFunc[num] = function() {
+                DateTimeShortcuts.dismissCalendar(num);
+                DateTimeShortcuts.restoreCalendarLinkFocus(num);
+                return true;
+            };
 
             // Shortcut links (calendar icon and "Today" link)
             const shortcuts_span = document.createElement('span');
@@ -258,6 +322,12 @@
                 // avoid triggering the document click handler to dismiss the calendar
                 e.stopPropagation();
                 DateTimeShortcuts.openCalendar(num);
+            });
+            cal_link.addEventListener('keydown', function(e) {
+                if (e.key === ' ') {
+                    //Space Key opens the popup
+                    DateTimeShortcuts.openCalendar(num);
+                }
             });
             quickElement(
                 'span', cal_link, '',
@@ -344,12 +414,17 @@
             cancel_link.addEventListener('click', function(e) {
                 e.preventDefault();
                 DateTimeShortcuts.dismissCalendar(num);
+                DateTimeShortcuts.restoreCalendarLinkFocus(num);
             });
             document.addEventListener('keyup', function(event) {
-                if (event.which === 27) {
+                if (event.key === 'Escape') {
                     // ESC key closes popup
-                    DateTimeShortcuts.dismissCalendar(num);
-                    event.preventDefault();
+                    const box = document.getElementById(DateTimeShortcuts.calendarDivName1 + num);
+                    if (box && box.style.display !== 'none') {
+                        DateTimeShortcuts.dismissCalendar(num);
+                        DateTimeShortcuts.restoreCalendarLinkFocus(num);
+                        event.preventDefault();
+                    }
                 }
             });
         },
@@ -385,10 +460,22 @@
 
             cal_box.style.display = 'block';
             document.addEventListener('click', DateTimeShortcuts.dismissCalendarFunc[num]);
+            const calendarDiv = cal_box.querySelector('#' + DateTimeShortcuts.calendarDivName2 + num);
+            if (calendarDiv) {
+                const selected = cal_box.querySelector('td.selected a');
+                const focusElement = selected ? selected : cal_box.querySelector('td.today a');
+                focusElement.focus();
+            }
+            DateTimeShortcuts.focusTrapFunc[num] = DateTimeShortcuts.createFocusTrap(cal_box, num);
+            document.addEventListener('keydown', DateTimeShortcuts.focusTrapFunc[num]);
         },
         dismissCalendar: function(num) {
             document.getElementById(DateTimeShortcuts.calendarDivName1 + num).style.display = 'none';
             document.removeEventListener('click', DateTimeShortcuts.dismissCalendarFunc[num]);
+            document.removeEventListener('keydown', DateTimeShortcuts.focusTrapFunc[num]);
+        },
+        restoreCalendarLinkFocus: function(num) {
+            document.getElementById(DateTimeShortcuts.calendarLinkName + num).focus();
         },
         drawPrev: function(num) {
             DateTimeShortcuts.calendars[num].drawPreviousMonth();
@@ -401,7 +488,7 @@
             return function(y, m, d) {
                 DateTimeShortcuts.calendarInputs[num].value = new Date(y, m - 1, d).strftime(format);
                 DateTimeShortcuts.calendarInputs[num].focus();
-                document.getElementById(DateTimeShortcuts.calendarDivName1 + num).style.display = 'none';
+                DateTimeShortcuts.dismissCalendar(num);
             };
         },
         handleCalendarQuickLink: function(num, offset) {
