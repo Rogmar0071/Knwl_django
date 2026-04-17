@@ -1,9 +1,11 @@
+import copy
 import os
 import sys
 import threading
 import traceback
 import unittest
 import warnings
+from contextlib import contextmanager
 from functools import partial
 from io import StringIO
 from unittest import mock
@@ -36,6 +38,7 @@ from django.test import (
     SimpleTestCase,
     TestCase,
     TransactionTestCase,
+    ignore_warnings,
     skipIfDBFeature,
     skipUnlessDBFeature,
 )
@@ -47,8 +50,10 @@ from django.test.utils import (
     isolate_apps,
     override_settings,
     setup_test_environment,
+    teardown_test_environment,
 )
 from django.urls import NoReverseMatch, path, reverse, reverse_lazy
+from django.utils.deprecation import RemovedInDjango70Warning
 from django.utils.html import VOID_ELEMENTS
 
 from .models import Car, Person, PossessedCar
@@ -1813,15 +1818,80 @@ class SetupTestEnvironmentTests(SimpleTestCase):
         ):
             setup_test_environment()
 
+    @contextmanager
+    def reset_test_state(self):
+        """
+        Context manager that allows calling setup_test_environment() in a test.
+        """
+        with mock.patch("django.test.utils._TestState") as test_state:
+            del test_state.saved_data
+            yield
+
     def test_allowed_hosts(self):
         for type_ in (list, tuple):
             with self.subTest(type_=type_):
                 allowed_hosts = type_("*")
-                with mock.patch("django.test.utils._TestState") as x:
-                    del x.saved_data
-                    with self.settings(ALLOWED_HOSTS=allowed_hosts):
-                        setup_test_environment()
-                        self.assertEqual(settings.ALLOWED_HOSTS, ["*", "testserver"])
+                with (
+                    self.reset_test_state(),
+                    self.settings(ALLOWED_HOSTS=allowed_hosts),
+                ):
+                    setup_test_environment()
+                    self.assertEqual(settings.ALLOWED_HOSTS, ["*", "testserver"])
+
+    # RemovedInDjango70Warning.
+    @ignore_warnings(category=RemovedInDjango70Warning)
+    def test_email_backend_override(self):
+        with (
+            self.reset_test_state(),
+            self.settings(
+                EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend"
+            ),
+        ):
+            setup_test_environment()
+            self.assertEqual(
+                settings.EMAIL_BACKEND,
+                "django.core.mail.backends.locmem.EmailBackend",
+            )
+            self.assertFalse(hasattr(settings, "EMAIL_PROVIDERS"))
+            teardown_test_environment()
+            self.assertEqual(
+                settings.EMAIL_BACKEND,
+                "django.core.mail.backends.console.EmailBackend",
+            )
+            self.assertFalse(hasattr(settings, "EMAIL_PROVIDERS"))
+
+    def test_email_providers_override(self):
+        expected_value = {
+            "default": {
+                "OPTIONS": {"host": "localhost"},
+            },
+            "custom": {
+                "BACKEND": "path.to.custom.EmailBackend",
+                "OPTIONS": {"custom": "option"},
+            },
+        }
+        settings_value = copy.deepcopy(expected_value)
+        with self.reset_test_state(), self.settings(EMAIL_PROVIDERS=settings_value):
+            setup_test_environment()
+            self.assertEqual(
+                settings.EMAIL_PROVIDERS,
+                {
+                    "default": {
+                        "BACKEND": "django.core.mail.backends.locmem.EmailBackend"
+                    },
+                    "custom": {
+                        "BACKEND": "django.core.mail.backends.locmem.EmailBackend"
+                    },
+                },
+            )
+            # setup_test_environment() shouldn't mutate original setting value.
+            self.assertEqual(settings_value, expected_value)
+            # RemovedInDjango70Warning: Remove both EMAIL_BACKEND assertions.
+            self.assertFalse(hasattr(settings, "EMAIL_BACKEND"))
+
+            teardown_test_environment()
+            self.assertEqual(settings.EMAIL_PROVIDERS, expected_value)
+            self.assertFalse(hasattr(settings, "EMAIL_BACKEND"))
 
 
 class OverrideSettingsTests(SimpleTestCase):

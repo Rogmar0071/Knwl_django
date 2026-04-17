@@ -7,13 +7,19 @@ from admin_scripts.tests import AdminScriptTestCase
 
 from django.conf import settings
 from django.core import mail
-from django.core.exceptions import DisallowedHost, PermissionDenied, SuspiciousOperation
+from django.core.exceptions import (
+    DisallowedHost,
+    ImproperlyConfigured,
+    PermissionDenied,
+    SuspiciousOperation,
+)
 from django.core.files.temp import NamedTemporaryFile
 from django.core.management import color
 from django.http import HttpResponse
 from django.http.multipartparser import MultiPartParserError
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.test.utils import LoggingCaptureMixin
+from django.utils.deprecation import RemovedInDjango70Warning
 from django.utils.log import (
     DEFAULT_LOGGING,
     AdminEmailHandler,
@@ -26,7 +32,6 @@ from django.utils.log import (
 from django.views.debug import ExceptionReporter
 
 from . import views
-from .logconfig import MyEmailBackend
 
 
 class LoggingFiltersTest(SimpleTestCase):
@@ -286,9 +291,21 @@ class AdminEmailHandlerTest(SimpleTestCase):
             h for h in logger.handlers if h.__class__.__name__ == "AdminEmailHandler"
         ][0]
 
-    def test_fail_silently(self):
-        admin_email_handler = self.get_admin_email_handler(self.logger)
-        self.assertTrue(admin_email_handler.connection().fail_silently)
+    def make_log_record(self, path="/", *args, **kwargs):
+        record = self.logger.makeRecord(
+            "name", logging.ERROR, "function", "lno", "message", None, None
+        )
+        record.request = self.request_factory.get(path, *args, **kwargs)
+        return record
+
+    # RemovedInDjango70Warning.
+    @override_settings(ADMINS=["admin@example.com"])
+    @mock.patch("django.core.mail.backends.locmem.EmailBackend")
+    def test_uses_fail_silently(self, mock_backend):
+        """The email backend is initialized with fail_silently=True."""
+        self.logger.error("All work and no play makes Jack a dull boy")
+        mock_backend.assert_called_once()
+        self.assertIs(mock_backend.call_args.kwargs["fail_silently"], True)
 
     @override_settings(
         ADMINS=["admin@example.com"],
@@ -383,36 +400,80 @@ class AdminEmailHandlerTest(SimpleTestCase):
         self.assertNotIn("\r", mail.outbox[0].subject)
         self.assertEqual(mail.outbox[0].subject, expected_subject)
 
+    # RemovedInDjango70Warning.
+    @override_settings(ADMINS=["admin@example.com"])
+    @mock.patch("logging_tests.logconfig.MyEmailBackend.send_messages")
+    def test_uses_custom_email_backend(self, mock_my_backend_send_messages):
+        """Supports email_backend argument (#19325)."""
+        msg = "The 'email_backend' argument is deprecated. Use 'using' instead."
+        with self.assertWarnsMessage(RemovedInDjango70Warning, msg):
+            handler = AdminEmailHandler(
+                email_backend="logging_tests.logconfig.MyEmailBackend"
+            )
+        handler.emit(self.make_log_record())
+        mock_my_backend_send_messages.assert_called_once()
+
     @override_settings(
         ADMINS=["admin@example.com"],
-        DEBUG=False,
+        EMAIL_PROVIDERS={
+            "default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+        },
     )
-    def test_uses_custom_email_backend(self):
+    def test_sends_using_default_email_provider(self):
+        handler = AdminEmailHandler()
+        handler.emit(self.make_log_record())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].sent_using, "default")
+
+    @override_settings(
+        ADMINS=["admin@example.com"],
+        EMAIL_PROVIDERS={},
+    )
+    def test_no_error_when_email_not_configured(self):
         """
-        Refs #19325
+        The AdminEmailHandler is enabled in Django's default LOGGING
+        configuration but should not cause an error if email is not configured.
         """
-        message = "All work and no play makes Jack a dull boy"
-        admin_email_handler = self.get_admin_email_handler(self.logger)
-        mail_admins_called = {"called": False}
+        handler = AdminEmailHandler()
+        handler.emit(self.make_log_record())
+        self.assertEqual(len(mail.outbox), 0)
 
-        def my_mail_admins(*args, **kwargs):
-            connection = kwargs["connection"]
-            self.assertIsInstance(connection, MyEmailBackend)
-            mail_admins_called["called"] = True
+    @override_settings(
+        ADMINS=["admin@example.com"],
+        EMAIL_PROVIDERS={
+            "custom": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+        },
+    )
+    def test_using_arg(self):
+        """The 'using' argument overrides the email provider for sending."""
+        handler = AdminEmailHandler(using="custom")
+        handler.emit(self.make_log_record())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].sent_using, "custom")
 
-        # Monkeypatches
-        orig_mail_admins = mail.mail_admins
-        orig_email_backend = admin_email_handler.email_backend
-        mail.mail_admins = my_mail_admins
-        admin_email_handler.email_backend = "logging_tests.logconfig.MyEmailBackend"
+    # RemovedInDjango70Warning.
+    def test_using_conflicts_with_email_backend(self):
+        msg = "The 'email_backend' argument is not compatible with 'using'."
+        with self.assertRaisesMessage(ImproperlyConfigured, msg):
+            AdminEmailHandler(
+                email_backend="logging_tests.logconfig.MyEmailBackend", using="custom"
+            )
 
-        try:
-            self.logger.error(message)
-            self.assertTrue(mail_admins_called["called"])
-        finally:
-            # Revert Monkeypatches
-            mail.mail_admins = orig_mail_admins
-            admin_email_handler.email_backend = orig_email_backend
+    # RemovedInDjango70Warning.
+    def test_undocumented_connection_method(self):
+        """
+        Courtesy error if a custom subclass tries to override connection().
+        """
+
+        class CustomAdminEmailHandler(AdminEmailHandler):
+            def connection(self):
+                return mail.get_connection(some_important_option=True)
+
+        with self.assertRaisesMessage(
+            AttributeError,
+            "The undocumented AdminEmailHandler.connection() method is no longer used.",
+        ):
+            CustomAdminEmailHandler()
 
     @override_settings(
         ADMINS=["admin@example.com"],
@@ -442,9 +503,7 @@ class AdminEmailHandlerTest(SimpleTestCase):
     def test_customize_send_mail_method(self):
         class ManagerEmailHandler(AdminEmailHandler):
             def send_mail(self, subject, message, *args, **kwargs):
-                mail.mail_managers(
-                    subject, message, *args, connection=self.connection(), **kwargs
-                )
+                mail.mail_managers(subject, message, *args, **kwargs)
 
         handler = ManagerEmailHandler()
         record = self.logger.makeRecord(
