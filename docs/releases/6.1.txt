@@ -132,6 +132,22 @@ Minor features
 * The new :attr:`.Permission.user_perm_str` property returns the string
   suitable to use with :meth:`.User.has_perm`.
 
+* Two helpers are now added to centralize timing-based username enumeration
+  mitigation:
+
+  * ``check_password_with_timing_attack_mitigation(user, password)``
+
+  * ``acheck_password_with_timing_attack_mitigation(user, password)``
+
+  Those helpers are currently used by:
+
+  * ``modwsgi.handlers.check_password()``
+
+  * ``backends.ModelBackend.authenticate()``
+
+  * ``backends.ModelBackend.aauthenticate()``
+
+
 :mod:`django.contrib.contenttypes`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

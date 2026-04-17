@@ -513,6 +513,42 @@ class BaseModelBackendTest:
                     authenticate(**credentials)
                 self.assertEqual(CountingMD5PasswordHasher.calls, 0)
 
+    @override_settings(
+        PASSWORD_HASHERS=["auth_tests.test_auth_backends.CountingMD5PasswordHasher"]
+    )
+    def test_authentication_timing_with_inactive_user(self):
+        """
+        Hasher is run once regardless of the user state which is inactive.
+        """
+
+        self.user.is_active = False
+        self.user.save()
+
+        CountingMD5PasswordHasher.calls = 0
+        username = getattr(self.user, self.UserModel.USERNAME_FIELD)
+
+        result = authenticate(username=username, password="test_password")
+
+        self.assertIsNone(result)
+        self.assertEqual(CountingMD5PasswordHasher.calls, 1)
+
+    @override_settings(
+        PASSWORD_HASHERS=["auth_tests.test_auth_backends.CountingMD5PasswordHasher"]
+    )
+    async def test_aauthentication_timing_with_inactive_user(self):
+        """See test_authentication_timing_with_inactive_user()."""
+
+        self.user.is_active = False
+        await self.user.asave()
+
+        CountingMD5PasswordHasher.calls = 0
+        username = getattr(self.user, self.UserModel.USERNAME_FIELD)
+
+        result = await aauthenticate(username=username, password="test_password")
+
+        self.assertIsNone(result)
+        self.assertEqual(CountingMD5PasswordHasher.calls, 1)
+
 
 class ModelBackendTest(BaseModelBackendTest, TestCase):
     """
@@ -573,6 +609,49 @@ class ModelBackendTest(BaseModelBackendTest, TestCase):
             password="test",
         )
         self.assertEqual(await aauthenticate(username="test", password="test"), user)
+
+    @override_settings(
+        AUTH_USER_MODEL="auth_tests.CustomUserWithoutIsActiveField",
+        PASSWORD_HASHERS=["auth_tests.test_auth_backends.CountingMD5PasswordHasher"],
+    )
+    def test_authenticate_custom_user_with_no_active_field_timing(self):
+        """
+        Hasher is run once regardless of is_active missing field for a custom
+        user.
+        """
+        user = CustomUserWithoutIsActiveField.objects._create_user(
+            username="no_active_attr",
+            email="none@example.com",
+            password="test",
+        )
+        CountingMD5PasswordHasher.calls = 0
+
+        authenticated_user = authenticate(username="no_active_attr", password="test")
+
+        self.assertEqual(authenticated_user, user)
+        self.assertEqual(CountingMD5PasswordHasher.calls, 1)
+
+    @override_settings(
+        AUTH_USER_MODEL="auth_tests.CustomUserWithoutIsActiveField",
+        PASSWORD_HASHERS=["auth_tests.test_auth_backends.CountingMD5PasswordHasher"],
+    )
+    async def test_aauthenticate_custom_user_with_no_active_field_timing(self):
+        """
+        See test_authenticate_custom_user_with_no_active_field_timing.
+        """
+        user = await CustomUserWithoutIsActiveField.objects._acreate_user(
+            username="no_active_attr",
+            email="none@example.com",
+            password="test",
+        )
+        CountingMD5PasswordHasher.calls = 0
+
+        authenticated_user = await aauthenticate(
+            username="no_active_attr", password="test"
+        )
+
+        self.assertEqual(authenticated_user, user)
+        self.assertEqual(CountingMD5PasswordHasher.calls, 1)
 
 
 @override_settings(AUTH_USER_MODEL="auth_tests.ExtensionUser")
